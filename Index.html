@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="zh-TW" data-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>黃金切割率精算工具</title>
+    <link href="https://cdn.jsdelivr.net/npm/daisyui@4.12.10/dist/full.min.css" rel="stylesheet" type="text/css" />
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <style>
+        [x-cloak] { display: none !important; }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen py-8 px-4">
+
+    <div class="max-w-2xl mx-auto bg-white rounded-3xl shadow-xl overflow-hidden p-6" x-data="investingCalc()">
+        
+        <div class="text-center mb-6">
+            <h1 class="text-2xl font-bold text-slate-800 mb-1">黃金切割率精算工具</h1>
+            <p class="text-sm text-gray-500">標準技術分析：等分 (0 / 0.25 / 0.5 / 0.75 / 1) 測幅</p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4 bg-gray-50 p-4 rounded-2xl border border-gray-100 mb-6">
+            <div class="md:col-span-4">
+                <label class="block text-sm font-bold text-gray-600 mb-2">市場趨勢</label>
+                <div class="flex gap-6">
+                    <label class="flex items-center gap-2 cursor-pointer">
+                        <input type="radio" value="up" x-model="trend" class="radio radio-success">
+                        <span class="text-sm font-bold text-green-600">上升</span>
+                    </label>
+                    <label class="flex items-center gap-2 cursor-pointer">
+                        <input type="radio" value="down" x-model="trend" class="radio radio-error">
+                        <span class="text-sm font-bold text-red-600">下跌</span>
+                    </label>
+                </div>
+            </div>
+
+            <div>
+                <label class="block text-sm font-semibold text-gray-600 mb-1">
+                    <span x-text="trend === 'down' ? '高點 (a)' : '低點 (a)'"></span>
+                    <span class="text-xs font-bold px-1.5 py-0.5 rounded ml-1"
+                          :class="trend === 'down' ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'"
+                          x-text="trend === 'down' ? '下跌' : '上升'">
+                    </span>
+                </label>
+                <input type="number" x-model="highVal" class="input input-bordered w-full bg-white rounded-xl focus:outline-none">
+            </div>
+
+            <div>
+                <label class="block text-sm font-semibold text-gray-600 mb-1">
+                    <span x-text="trend === 'down' ? '低點 (b)' : '高點 (b)'"></span>
+                    <span class="text-xs font-bold px-1.5 py-0.5 rounded ml-1"
+                          :class="trend === 'down' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'"
+                          x-text="trend === 'down' ? '下跌' : '上升'">
+                    </span>
+                </label>
+                <input type="number" x-model="lowVal" class="input input-bordered w-full bg-white rounded-xl focus:outline-none">
+            </div>
+
+            <div>
+                <label class="block text-sm font-semibold text-gray-600 mb-1">
+                    自定義 (c) <span class="text-xs text-gray-400">(選填)</span>
+                </label>
+                <input type="number" x-model="customC" class="input input-bordered w-full bg-white rounded-xl focus:outline-none" placeholder="反推比例">
+            </div>
+
+            <div class="flex items-end">
+                <button @click="calculate" class="btn btn-neutral w-full rounded-xl text-lg font-bold text-white shadow-md">
+                    <span>計算</span>
+                </button>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6" x-show="hasResults" x-cloak x-transition>
+            
+            <div class="border border-gray-100 rounded-2xl p-3 bg-gray-50/50">
+                <h3 class="text-md font-bold text-slate-700 mb-2 border-b pb-1 text-center bg-slate-100 rounded py-1">回調 (Retracement)</h3>
+                <table class="table table-sm w-full text-center">
+                    <thead>
+                        <tr class="text-gray-500">
+                            <th>比例</th>
+                            <th>數值</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <template x-for="row in retracements">
+                            <tr class="hover" :class="row.isCustom ? 'bg-amber-50 border-y border-amber-200' : ''">
+                                <td class="font-bold text-gray-600" :class="row.isCustom ? 'text-amber-700 font-extrabold' : ''" x-text="row.label"></td>
+                                <td class="font-mono font-semibold" :class="row.isCustom ? 'text-amber-700' : 'text-indigo-600'" x-text="row.value"></td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="border border-gray-100 rounded-2xl p-3 bg-gray-50/50">
+                <h3 class="text-md font-bold text-slate-700 mb-2 border-b pb-1 text-center bg-slate-100 rounded py-1">延長 (Extension)</h3>
+                <table class="table table-sm w-full text-center">
+                    <thead>
+                        <tr class="text-gray-500">
+                            <th>比例</th>
+                            <th>數值</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <template x-for="row in extensions">
+                            <tr class="hover">
+                                <td class="font-bold text-gray-600" x-text="row.label"></td>
+                                <td class="font-mono text-emerald-600 font-semibold" x-text="row.value"></td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+            </div>
+
+        </div>
+
+    </div>
+
+    <script>
+    function investingCalc() {
+        return {
+            trend: 'down',
+            highVal: 47500,
+            lowVal: 44575,
+            customC: 46352,
+            retracements: [],
+            extensions: [],
+            hasResults: false,
+
+            calculate() {
+                const val1 = Number(this.highVal);
+                const val2 = Number(this.lowVal);
+                const cVal = this.customC !== '' ? Number(this.customC) : null;
+
+                if (isNaN(val1) || isNaN(val2) || val1 === val2) {
+                    alert('請輸入兩個不同的正確數字');
+                    return;
+                }
+
+                const mathHigh = Math.max(val1, val2);
+                const mathLow = Math.min(val1, val2);
+                const diff = mathHigh - mathLow;
+
+                let baseRetracements = [];
+                // 每個幅度改用 0 / 0.25 / 0.5 / 0.75 / 1 計算
+                const stdRatios = [1.0, 0.75, 0.5, 0.25, 0];
+
+                if (this.trend === 'down') {
+                    // ======= 下跌趨勢 (由低點往上算反彈) =======
+                    baseRetracements = stdRatios.map(r => {
+                        let label = (r * 100).toFixed(1) + '%';
+                        if (r === 1.0) label = '100% (a)';
+                        if (r === 0) label = '0% (b)';
+                        return {
+                            ratio: r,
+                            label: label,
+                            value: (mathLow + diff * r).toFixed(2),
+                            isCustom: false
+                        };
+                    });
+
+                    if (cVal !== null && !isNaN(cVal)) {
+                        const cRatio = (cVal - mathLow) / diff;
+                        baseRetracements.push({
+                            ratio: cRatio,
+                            label: `自定義 (c) ${(cRatio * 100).toFixed(1)}%`,
+                            value: cVal.toFixed(2),
+                            isCustom: true
+                        });
+                    }
+
+                    baseRetracements.sort((x, y) => y.ratio - x.ratio);
+                    this.retracements = baseRetracements;
+
+                    // 延長：自高點扣除等分擴展 (0.25 間距)
+                    const extRatios = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
+                    this.extensions = extRatios.map(r => ({
+                        label: (r * 100).toFixed(1) + '%',
+                        value: (mathHigh - diff * (1 + r)).toFixed(2)
+                    }));
+
+                } else {
+                    // ======= 上升趨勢 (由高點往下算回檔) =======
+                    baseRetracements = stdRatios.map(r => {
+                        let label = (r * 100).toFixed(1) + '%';
+                        if (r === 1.0) label = '100% (a)';
+                        if (r === 0) label = '0% (b)';
+                        return {
+                            ratio: r, 
+                            label: label,
+                            value: (mathHigh - diff * r).toFixed(2),
+                            isCustom: false
+                        };
+                    });
+
+                    if (cVal !== null && !isNaN(cVal)) {
+                        const cRatio = (mathHigh - cVal) / diff;
+                        baseRetracements.push({
+                            ratio: cRatio,
+                            label: `自定義 (c) ${(cRatio * 100).toFixed(1)}%`,
+                            value: cVal.toFixed(2),
+                            isCustom: true
+                        });
+                    }
+
+                    baseRetracements.sort((x, y) => x.ratio - y.ratio);
+                    this.retracements = baseRetracements;
+
+                    // 延長：自低點加上等分擴展 (0.25 間距)
+                    const extRatios = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
+                    this.extensions = extRatios.map(r => ({
+                        label: (r * 100).toFixed(1) + '%',
+                        value: (mathLow + diff * (1 + r)).toFixed(2)
+                    }));
+                }
+
+                this.hasResults = true;
+            }
+        }
+    }
+    </script>
+</body>
+</html>
